@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
+    
+    - name: Restore dependencies
+      run: dotnet restore
+    
+    - name: Build
+      run: dotnet build --no-restore -c Release
+    
+    - name: Test
+      run: dotnet test --no-build -c Release --verbosity minimal
+    
+    - name: Publish single-file binary
+      run: |
+        dotnet publish src/Ost.CLI -c Release -r win-x64 `
+          --self-contained true `
+          -p:PublishSingleFile=true `
+          -p:IncludeNativeLibrariesForSelfExtract=true `
+          -p:DebugType=None `
+          -p:DebugSymbols=false
+    
+    - name: Get version from tag
+      id: version
+      shell: bash
+      run: echo "VERSION=${GITHUB_REF_NAME}" >> $GITHUB_OUTPUT
+    
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        name: ${{ steps.version.outputs.VERSION }}
+        body: |
+          ## ost ${{ steps.version.outputs.VERSION }}
+          
+          ### Installation
+          Download `ost.exe` below and run it — no dependencies required.
+          
+          ### Usage
+          ```bash
+          ost.exe list <file.pst>
+          ost.exe search <file.ost> -q "keyword"
+          ost.exe --help
+          ```
+        files: |
+          src/Ost.CLI/bin/Release/net8.0/win-x64/publish/ost.exe
+        draft: false
+        prerelease: ${{ contains(steps.version.outputs.VERSION, '-') }}
